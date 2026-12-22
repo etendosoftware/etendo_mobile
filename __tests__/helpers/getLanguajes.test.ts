@@ -5,6 +5,9 @@ import {
   getLanguages,
   loadLanguage,
   languageDefault,
+  loadLanguagePreference,
+  resolveLanguage,
+  saveLanguagePreference,
   changeLanguage,
   formatObjectLanguage,
   getSupportedLanguages,
@@ -69,11 +72,11 @@ describe('Language Management Tests', () => {
   });
 
   describe('languageDefault', () => {
-    it('should use stored language if available', async () => {
-      (AsyncStorage.getItem as jest.Mock).mockResolvedValue('es_ES');
+    it('should use the language chosen in Settings', async () => {
+      (AsyncStorage.getItem as jest.Mock).mockResolvedValue('es');
       const result = await languageDefault();
-      expect(result).toBe('es_ES');
-      expect(locale.setCurrentLanguage).toHaveBeenCalled();
+      expect(result).toBe('es-ES');
+      expect(locale.setCurrentLanguage).toHaveBeenCalledWith('es-ES');
     });
 
     it('should use device language if no stored language', async () => {
@@ -83,6 +86,27 @@ describe('Language Management Tests', () => {
       };
       const result = await languageDefault();
       expect(result).toBe('en-US');
+    });
+  });
+
+  describe('language preference', () => {
+    it('resolves Spanish and English as chosen', () => {
+      expect(resolveLanguage('es')).toBe('es-ES');
+      expect(resolveLanguage('en')).toBe('en-US');
+    });
+
+    it('follows the device and falls back to English for other languages', () => {
+      NativeModules.SettingsManager = { settings: { AppleLocale: 'es_AR' } };
+      expect(resolveLanguage('auto')).toBe('es-ES');
+      NativeModules.SettingsManager = { settings: { AppleLocale: 'pt_BR' } };
+      expect(resolveLanguage('auto')).toBe('en-US');
+    });
+
+    it('loads and saves the preference', async () => {
+      (AsyncStorage.getItem as jest.Mock).mockResolvedValue('fr');
+      expect(await loadLanguagePreference()).toBe('auto');
+      await saveLanguagePreference('en');
+      expect(AsyncStorage.setItem).toHaveBeenCalledWith('languagePreference', 'en');
     });
   });
 

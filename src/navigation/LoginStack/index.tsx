@@ -9,10 +9,12 @@ import {
 import { PRIMARY_100 } from "../../styles/colors";
 import styles from "./style";
 import Login from "../../screens/Login";
-import Settings from "../../screens/Settings";
+import ServerForm from "../../screens/Servers/ServerForm";
+import ServerType from "../../screens/Servers/ServerType";
 type RootStackParamList = {
   Login: any;
-  Settings: any;
+  ServerForm: any;
+  ServerType: any;
 };
 const Stack = createStackNavigator<RootStackParamList>();
 
@@ -31,7 +33,8 @@ const LoginStack: React.FC<LoginStackProps> = ({ navigation }) => {
           screenOptions={{ headerShown: false }}
         >
           <Stack.Screen name="Login" component={Login} />
-          <Stack.Screen name={"Settings"} component={Settings} />
+          <Stack.Screen name="ServerForm" component={ServerForm} />
+          <Stack.Screen name="ServerType" component={ServerType} />
         </Stack.Navigator>
       </SafeAreaView>
     </>
