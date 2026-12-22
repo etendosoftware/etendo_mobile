@@ -26,7 +26,12 @@ export const normalizeServerUrl = (input: string): string => {
   }
   const scheme = match[1].toLowerCase();
   const host = match[2].toLowerCase();
-  let path = (match[3] || '').replace(/\/+$/, '');
+  let path = match[3] || '';
+  // Trailing slashes are cut with a loop: a regex like /\/+$/ backtracks
+  // badly on long runs of slashes.
+  while (path.endsWith('/')) {
+    path = path.slice(0, -1);
+  }
   if (!path) {
     path = References.EtendoContextPath;
   }

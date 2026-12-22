@@ -113,3 +113,15 @@ describe('isLocalServerUrl / needsHttpsOnIos', () => {
     expect(needsHttpsOnIos('')).toBe(false);
   });
 });
+
+describe('normalizeServerUrl trailing slashes', () => {
+  it('drops any number of trailing slashes quickly', () => {
+    expect(normalizeServerUrl('erp.example.com/etendo///')).toBe('https://erp.example.com/etendo');
+    const started = Date.now();
+    expect(normalizeServerUrl(`erp.example.com${'/'.repeat(50000)}x`)).toMatch(/x$/);
+    expect(normalizeServerUrl(`erp.example.com/etendo${'/'.repeat(50000)}`)).toBe(
+      'https://erp.example.com/etendo',
+    );
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
