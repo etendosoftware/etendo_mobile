@@ -193,6 +193,29 @@ describe('useServers', () => {
     expect(store.getState().user.selectedEnvironmentUrl).toBe('http://10.0.2.2:8080');
   });
 
+  it('on iOS refuses plain http outside the local network without calling it', async () => {
+    const { Platform } = require('react-native');
+    const original = Platform.OS;
+    Platform.OS = 'ios';
+    try {
+      const { result } = setup();
+      let res: any;
+      await act(async () => {
+        res = await result.current.connect('http://erp.example.com');
+      });
+      expect(res).toEqual({ status: 'httpsRequired' });
+      expect(mockProbe).not.toHaveBeenCalled();
+
+      await act(async () => {
+        res = await result.current.connect('http://192.168.0.10:8080');
+      });
+      expect(res.status).toBe('needsType');
+      expect(mockProbe).toHaveBeenCalledWith('http://192.168.0.10:8080/etendo');
+    } finally {
+      Platform.OS = original;
+    }
+  });
+
   it('selects a saved server', async () => {
     const { result } = setup();
     await act(async () => {

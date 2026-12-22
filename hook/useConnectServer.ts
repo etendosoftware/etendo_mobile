@@ -6,6 +6,7 @@ import { ConnectResult, useServers } from './useServers';
 export const ADDRESS_ERROR_KEYS: Record<string, string> = {
   empty: 'Server:AddressEmpty',
   invalid: 'Server:AddressInvalid',
+  httpsRequired: 'Server:HttpsRequired',
   offline: 'NoInternetConnection',
   unreachable: 'Server:Unreachable',
   notEtendo: 'Server:NotEtendo',

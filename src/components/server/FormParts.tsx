@@ -1,6 +1,7 @@
 import React, { forwardRef } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -67,7 +68,7 @@ export const AddressField = forwardRef<
   <Field
     ref={ref}
     label={locale.t('Server:Address')}
-    help={locale.t('Server:AddressHelp')}
+    help={locale.t(Platform.OS === 'ios' ? 'Server:AddressHelpIos' : 'Server:AddressHelp')}
     error={error}
     value={value}
     onChangeText={onChangeText}

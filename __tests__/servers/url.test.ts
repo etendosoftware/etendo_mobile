@@ -1,5 +1,7 @@
 import {
   displayServerUrl,
+  isLocalServerUrl,
+  needsHttpsOnIos,
   isValidServerUrl,
   normalizeServerUrl,
   serverContextPath,
@@ -78,5 +80,36 @@ describe('server URL parts', () => {
     expect(serverOrigin('')).toBe('');
     expect(serverContextPath('')).toBe('');
     expect(displayServerUrl(undefined as any)).toBe('');
+  });
+});
+
+describe('isLocalServerUrl / needsHttpsOnIos', () => {
+  it.each([
+    'http://localhost:8080/etendo',
+    'http://127.0.0.1:8080/etendo',
+    'http://10.0.2.2:8080/etendo',
+    'http://172.16.0.5/etendo',
+    'http://172.31.255.1/etendo',
+    'http://192.168.0.10:8080/etendo',
+    'http://erp.local/etendo',
+    'http://erpserver:8080/etendo',
+  ])('treats %s as local network', url => {
+    expect(isLocalServerUrl(url)).toBe(true);
+    expect(needsHttpsOnIos(url)).toBe(false);
+  });
+
+  it.each([
+    'http://erp.example.com/etendo',
+    'http://172.32.0.1/etendo',
+    'http://190.15.148.133/etendo',
+    'http://192.169.0.1/etendo',
+  ])('requires https on iOS for %s', url => {
+    expect(isLocalServerUrl(url)).toBe(false);
+    expect(needsHttpsOnIos(url)).toBe(true);
+  });
+
+  it('never blocks https', () => {
+    expect(needsHttpsOnIos('https://erp.example.com/etendo')).toBe(false);
+    expect(needsHttpsOnIos('')).toBe(false);
   });
 });

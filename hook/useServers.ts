@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { useStore } from 'react-redux';
 import { RootState, useAppDispatch, useAppSelector } from '../redux';
 import {
@@ -24,6 +25,7 @@ import {
 } from '../src/servers/storage';
 import {
   isValidServerUrl,
+  needsHttpsOnIos,
   normalizeServerUrl,
   serverContextPath,
   serverHost,
@@ -34,7 +36,10 @@ import { internetIsAvailable } from '../src/utils';
 
 type Dispatch = ReturnType<typeof useAppDispatch>;
 
-type AddressError = 'empty' | 'invalid' | 'offline' | 'unreachable' | 'notEtendo';
+type AddressError = 'empty' | 'invalid' | 'httpsRequired' | 'offline' | 'unreachable' | 'notEtendo';
+
+// iOS only allows plain http to the local network (Info.plist).
+const blockedOnThisPlatform = (url: string) => Platform.OS === 'ios' && needsHttpsOnIos(url);
 
 export type ConnectResult =
   | { status: AddressError }
@@ -163,6 +168,9 @@ export const useServers = () => {
       await persist(list, existing);
       return { status: 'existing', server: existing };
     }
+    if (blockedOnThisPlatform(url)) {
+      return { status: 'httpsRequired' };
+    }
     if (!(await internetIsAvailable())) {
       return { status: 'offline' };
     }
@@ -201,6 +209,9 @@ export const useServers = () => {
     }
     if (list.some(s => s.id !== id && s.url === url)) {
       return { status: 'inUse' };
+    }
+    if (blockedOnThisPlatform(url)) {
+      return { status: 'httpsRequired' };
     }
     if (!(await internetIsAvailable())) {
       return { status: 'offline' };
