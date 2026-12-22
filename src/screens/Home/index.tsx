@@ -1,19 +1,17 @@
 import React, { useEffect, useRef } from "react";
-import { Image, View, Text, ImageBackground, ScrollView, Platform, Linking, AppState } from "react-native";
+import { Image, View, Text, ScrollView, Platform, Linking, AppState, StyleSheet, useWindowDimensions } from "react-native";
 import locale from "../../i18n/locale";
 import { useNavigation } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Etendo } from "../../helpers/Etendo";
-import styles from "./styles";
 import { INavigation } from "../../interfaces";
 import { isTablet } from "../../../hook/isTablet";
-import { deviceStyles } from "./deviceStyles";
-import CardDropdown from "etendo-ui-library/dist-native/components/cards/components/cardDropdown/CardDropdown";
-import { StarIcon } from "etendo-ui-library/dist-native/assets/images/icons/StarIcon";
 import { isTabletSmall } from "../../helpers/IsTablet";
 import LoadingHome from "../../components/LoadingHome";
 import {
+  selectBindaryImg,
   selectData,
+  selectSelectedServer,
   selectSelectedLanguage,
   selectSelectedUrl,
   selectToken,
@@ -28,18 +26,19 @@ import {
 } from "../../../redux/window";
 import { OBRest } from "etrest";
 import { formatEnvironmentUrl } from "../../ob-api/ob";
-import { generateUniqueId, getContextPath } from "../../utils";
+import { getContextPath } from "../../utils";
 import { References } from "../../constants/References";
 import DefaultPreference from "react-native-default-preference";
 import { setSharedFiles } from "../../../redux/shared-files-reducer";
 import { homeInnerNavRef } from "../../navigation/navigationRef";
+import { useUser } from "../../../hook/useUser";
+import { C } from "../../components/server/theme";
+import { AppList, HomeApp, HomeTopBar, NoApps, illustrationSize } from "./HomeParts";
 
 // Local Assets
 const etendoBoyImg = require("../../../assets/etendo-bk-tablet.png");
 const etendoBoyImgSmall = require("../../../assets/etendo-bk-tablet-small.png");
 const etendoBoyMobile = require("../../../assets/etendo-bk-mobile.png");
-const background = require("../../../assets/background.png");
-const backgroundMobile = require("../../../assets/background-mobile.png");
 
 // App Group Identifiers
 const AppGroupIdentifierIos = "group.com.etendoapploader.ios";
@@ -56,6 +55,9 @@ const HomeComponent = (props: Props) => {
   const loading = useAppSelector(selectLoading);
   const menuItems = useAppSelector(selectMenuItems);
   const token = useAppSelector(selectToken);
+  const server = useAppSelector(selectSelectedServer);
+  const bindaryImg = useAppSelector(selectBindaryImg);
+  const { logout } = useUser();
   const selectedUrl = useAppSelector(selectSelectedUrl);
   const dispatch = useAppDispatch();
 
@@ -163,27 +165,39 @@ const HomeComponent = (props: Props) => {
     };
   }, []);
 
-  // UI Helpers
-  const getBackgroundImage = () => (isTablet() ? background : backgroundMobile);
+  // Apps in the order the app sorted them (useWindow), with the screen name
+  // HomeStack registered for each one.
+  const apps: HomeApp[] = (menuItems || []).map((item: any) => ({
+    name: item.name,
+    screenName: item.name,
+    description: item.description || undefined,
+  }));
 
-  const getImageBackground = () => {
-    if (isTablet()) {
-      if (isTabletSmall()) {
-        return etendoBoyImgSmall;
-      }
-      return etendoBoyImg;
-    } else {
-      return etendoBoyMobile;
-    }
+  const openApp = (app: HomeApp) => {
+    dispatch(setIsSubapp(true));
+    props.navigation.navigate(app.screenName);
   };
 
-  const getNameInBody = () => (data?.username ? data?.username + "!" : null);
+  // With a single app, go straight into it (once per visit to the home)
+  const autoOpened = useRef(false);
+  const onlyAppScreen = apps.length === 1 ? apps[0].screenName : null;
+  useEffect(() => {
+    if (!autoOpened.current && !loading && onlyAppScreen) {
+      autoOpened.current = true;
+      dispatch(setIsSubapp(true));
+      props.navigation.navigate(onlyAppScreen);
+    }
+  }, [loading, onlyAppScreen, dispatch, props.navigation]);
 
-  const processedMenuItems = menuItems?.map((item, index) => ({
-    ...item,
-    uniqueId: generateUniqueId(item.name),
-    screenName: item.name,
-  }));
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const getIllustration = () => {
+    if (isTablet()) {
+      return isTabletSmall() ? etendoBoyImgSmall : etendoBoyImg;
+    }
+    return etendoBoyMobile;
+  };
+  const illustration = getIllustration();
+  const illustrationStyle = illustrationSize(illustration, screenWidth, screenHeight);
 
   useEffect(() => {
     const rehydrateContextPath = async () => {
@@ -206,38 +220,62 @@ const HomeComponent = (props: Props) => {
     rehydrateContextPath();
   }, [dispatch, selectedUrl]);
 
+  const homeContent = () => {
+    if (loading) {
+      return <LoadingHome />;
+    }
+    return apps.length ? <AppList apps={apps} onOpen={openApp} /> : <NoApps />;
+  };
+
   return (
-    <View style={styles.container}>
-      <ImageBackground source={getBackgroundImage()} style={styles.imgBackground}>
-        {isTablet() ? (
-          <ScrollView horizontal style={styles.conteinerMed}>
-            <>
-              {processedMenuItems?.map((menuItem: any, index: number) => (
-                <View key={"CardDropdown" + index} style={{ marginLeft: 35 }}>
-                  <CardDropdown
-                    title={menuItem.name}
-                    image={<StarIcon />}
-                    onPress={() => {
-                      dispatch(setIsSubapp(true));
-                      props.navigation.navigate(menuItem.screenName);
-                    }}
-                  />
-                </View>
-              ))}
-            </>
-            {loading && <LoadingHome />}
-          </ScrollView>
-        ) : (
-          <View style={styles.welcomeMobile}>
-            <Text style={styles.welcomeText}>{locale.t("WelcomeToEtendoHome")}</Text>
-            <Text style={styles.welcomeName}>{getNameInBody()}</Text>
-          </View>
-        )}
-        <Image style={deviceStyles.imageBackground} source={getImageBackground()} />
-      </ImageBackground>
+    <View style={homeStyles.container}>
+      <HomeTopBar
+        server={server}
+        username={data?.username}
+        profileImage={bindaryImg}
+        onProfile={() => props.navigation.navigate("Profile")}
+        onSettings={() => props.navigation.navigate("Settings")}
+        onLogout={() => logout()}
+      />
+      {apps.length <= 2 ? (
+        <Image
+          style={[homeStyles.illustration, illustrationStyle]}
+          source={illustration}
+          resizeMode="contain"
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        />
+      ) : null}
+      <ScrollView contentContainerStyle={homeStyles.body}>
+        <Text style={homeStyles.hello}>{locale.t("Home:Hello")}</Text>
+        <Text style={homeStyles.name}>{data?.username ? `${data.username}!` : ""}</Text>
+        {homeContent()}
+      </ScrollView>
     </View>
   );
 };
+
+// Widest the greeting and app cards get, so they do not stretch on tablets.
+const CONTENT_MAX_WIDTH = 760;
+
+const homeStyles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: C.page },
+  body: {
+    paddingHorizontal: 14,
+    paddingVertical: 20,
+    flexGrow: 1,
+    width: "100%",
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: "center",
+  },
+  hello: { fontSize: 21, color: C.text, marginHorizontal: 4 },
+  name: { fontSize: 32, fontWeight: "700", color: C.text, marginHorizontal: 4, marginBottom: 18 },
+  illustration: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+  },
+});
 
 const Home = (props: any) => {
   const navigation = useNavigation();

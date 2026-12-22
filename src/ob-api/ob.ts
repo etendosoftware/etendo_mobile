@@ -5,6 +5,17 @@ const SUCCESS = 0;
 const FORBIDDEN = 1;
 const ERROR = 2;
 const NOT_FOUND = 3;
+// Time limit for REST calls, so a bad network does not leave the app loading.
+export const REQUEST_TIMEOUT_MS = 20000;
+
+const applyRequestTimeout = () => {
+  try {
+    const axios = OBRest.getInstance()?.getAxios?.();
+    if (axios) {
+      axios.defaults.timeout = REQUEST_TIMEOUT_MS;
+    }
+  } catch (ignored) {}
+};
 
 const setUrl = async (_url?) => {
   let url = _url
@@ -14,6 +25,7 @@ const setUrl = async (_url?) => {
     await AsyncStorage.setItem("baseUrl", url);
     // @ts-ignore
     OBRest.init({ href: url });
+    applyRequestTimeout();
   }
   return url;
 };
@@ -21,7 +33,7 @@ const setUrl = async (_url?) => {
 const formatUrl = (url: string = ''): string => {
   const trimmedUrl = url.trim();
   if (!/^https?:\/\//i.test(trimmedUrl)) {
-    return `http://${trimmedUrl}`;
+    return `https://${trimmedUrl}`;
   }
   return trimmedUrl;
 };

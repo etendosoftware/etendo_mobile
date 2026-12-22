@@ -1,9 +1,7 @@
-import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../redux";
 import {
   selectSelectedEnvironmentUrl,
   selectSelectedUrl,
-  selectToken,
 } from "../redux/user";
 import {
   selectWindows,
@@ -17,7 +15,6 @@ import {
 } from "../redux/window";
 import { getUrl } from "../src/ob-api/ob";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { References } from "../src/constants/References";
 const method = "GET";
 
 export const useWindow = () => {
@@ -105,7 +102,13 @@ export const useWindow = () => {
           };
         })
         : [];
-      let [{ isDev = false }] = mi;
+      // Always the same order, whatever order the server sends
+      mi.sort((a, b) =>
+        String(a.name || "").localeCompare(String(b.name || ""), undefined, {
+          sensitivity: "base"
+        })
+      );
+      const isDev = mi.length ? !!mi[0].isDev : false;
       dispatch(setIsDeveloperMode(isDev));
       dispatch(setAppData([...appsData]));
       dispatch(setMenuItems([...mi]));

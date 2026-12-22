@@ -2,16 +2,12 @@ import { OBRest, Restrictions } from "etrest";
 import { useAppDispatch, useAppSelector } from "../redux";
 import {
   selectSelectedLanguage,
-  selectSelectedUrl,
-  selectStoredEnviromentsUrl,
   selectToken,
   selectUser,
   setBindaryImg,
   setData,
   setLanguage,
-  setSelectedEnvironmentUrl,
-  setSelectedUrl,
-  setStoredEnviromentsUrl,
+  setOpenServerList,
   setStoredLanguages,
   setToken,
   setUser
@@ -28,51 +24,39 @@ import {
   setMenuItems
 } from "../redux/window";
 import {
-  changeLanguage,
-  getLanguages,
+  applyLanguagePreference,
   getSupportedLanguages,
   languageDefault
 } from "../src/helpers/getLanguajes";
-import {
-  formatLanguageUnderscore,
-  languageByDefault
-} from "../src/i18n/config";
-import { setUrl } from "../src/ob-api/ob";
 import { eraseItems } from "../src/utils/KeyStorage";
+import { loadServersIntoStore, removeDemoServer } from "./useServers";
 import { References } from "../src/constants/References";
 import DefaultPreference from 'react-native-default-preference';
+
+// Last user name typed in the login, kept after logout so it is remembered.
+export const LAST_USERNAME_KEY = "lastUsername";
 
 export const useUser = () => {
   const dispatch = useAppDispatch();
   const { loadWindows } = useWindow();
   const selectedLanguage = useAppSelector(selectSelectedLanguage);
-  const storedEnviromentsUrl = useAppSelector(selectStoredEnviromentsUrl);
   const token = useAppSelector(selectToken);
   const user = useAppSelector(selectUser);
   const isDemo = useAppSelector(selectIsDemo);
-  const selectedUrl = useAppSelector(selectSelectedUrl);
 
   // Important: this method is called in App.tsx,
   // all that is setted here is available in the whole app (redux)
   const atAppInit = async () => {
+    // Servers first: the rest reads the selected server from storage
+    await loadServersIntoStore(dispatch);
     // Async storage
     const currentToken = await AsyncStorage.getItem("token");
-    const currentLanguage = await AsyncStorage.getItem("selectedLanguage");
-    const storedEnviromentsUrl = await AsyncStorage.getItem(
-      "storedEnviromentsUrl"
-    );
     const dataUser = JSON.parse(await AsyncStorage.getItem("dataUser"));
-    const selectedUrlStored = await AsyncStorage.getItem("selectedUrl");
-    const selectedEnvironmentUrlStored = await AsyncStorage.getItem(
-      "selectedEnvironmentUrl"
-    );
     const IsDemoTry = await AsyncStorage.getItem("isDemoTry");
     const IsDeveloperMode = await AsyncStorage.getItem("isDeveloperMode");
     const appData = await AsyncStorage.getItem("appData");
     const menuItems = await AsyncStorage.getItem("menuItems");
     // Set redux
-    dispatch(setSelectedUrl(selectedUrlStored));
-    dispatch(setSelectedEnvironmentUrl(selectedEnvironmentUrlStored));
     dispatch(setToken(currentToken));
     dispatch(setData(dataUser ? dataUser : null));
     dispatch(
@@ -81,16 +65,12 @@ export const useUser = () => {
     dispatch(setMenuItems(JSON.parse(menuItems)));
     dispatch(setAppData(JSON.parse(appData)));
     currentToken && (await reloadUserData(currentToken, dataUser?.username));
-    const appLanguages = getSupportedLanguages();
-    dispatch(setStoredLanguages(appLanguages));
-    storedEnviromentsUrl &&
-      dispatch(setStoredEnviromentsUrl([...JSON.parse(storedEnviromentsUrl)]));
+    dispatch(setStoredLanguages(getSupportedLanguages()));
     if (IsDemoTry === References.YES) {
       dispatch(setIsDemo(true));
     }
     // Other actions
-    await setUrl(selectedUrlStored);
-    await changeLanguage(currentLanguage);
+    dispatch(setLanguage(await applyLanguagePreference()));
   };
 
   const login = async (user, pass) => {
@@ -107,15 +87,10 @@ export const useUser = () => {
     dispatch(setUser(user));
     await AsyncStorage.setItem("token", token);
     await AsyncStorage.setItem("user", user);
+    await AsyncStorage.setItem(LAST_USERNAME_KEY, user);
     await loadWindows(token);
-    const languages = await getLanguages();
-    dispatch(setStoredLanguages(languages.list));
-    const currentLanguage = await AsyncStorage.getItem("selectedLanguage");
-    const languageToSet = languages.isCurrentInlist
-      ? currentLanguage
-      : languageByDefault();
-    const languageFormatted = formatLanguageUnderscore(languageToSet, true);
-    await changeLanguage(languageFormatted);
+    // The language is the user's choice (Settings), not the server's
+    dispatch(setLanguage(await applyLanguagePreference()));
   };
 
   const reloadUserData = async (storedToken?: string, username?: string) => {
@@ -145,27 +120,12 @@ export const useUser = () => {
     await AsyncStorage.setItem("dataUser", JSON.stringify(dataUser));
   };
 
-  // Savings
-  const saveEnviromentsUrl = async (storedEnviromentsUrl) => {
-    if (storedEnviromentsUrl) {
-      dispatch(setStoredEnviromentsUrl(storedEnviromentsUrl));
-      await AsyncStorage.setItem(
-        "storedEnviromentsUrl",
-        JSON.stringify(storedEnviromentsUrl)
-      );
-    }
-  };
-
   const saveToken = async (tokenP?, userP?) => {
     await AsyncStorage.setItem("token", tokenP ? tokenP : token);
     await AsyncStorage.setItem("user", userP ? userP : user);
   };
 
   // Loaders
-  const loadEnviromentsUrl = () => {
-    return storedEnviromentsUrl;
-  };
-
   const loadLanguage = () => {
     return selectedLanguage;
   };
@@ -174,44 +134,33 @@ export const useUser = () => {
     dispatch(setLanguage(value));
   };
 
-  const logout = async () => {
+  // Ends the session. The language, the servers and the last user name are
+  // kept. With changeServer, the login opens the server list.
+  const logout = async (options?: { changeServer?: boolean }) => {
     await AsyncStorage.removeItem("token");
     await AsyncStorage.removeItem("user");
     await AsyncStorage.removeItem("data");
-    await AsyncStorage.removeItem("selectedLanguage");
+    await AsyncStorage.removeItem("dataUser");
     await AsyncStorage.removeItem("isDeveloperMode");
+    await AsyncStorage.removeItem("menuItems");
+    await AsyncStorage.removeItem("appData");
     await DefaultPreference.set('token', null);
     await DefaultPreference.set('urlToFetchSubApps', null);
 
     if (isDemo) {
-      await AsyncStorage.removeItem("baseUrl");
-      await AsyncStorage.removeItem("selectedUrl");
       await AsyncStorage.removeItem("isDemoTry");
-      dispatch(setSelectedUrl(null));
       dispatch(setIsDemo(false));
-  
-      const storedEnviromentsUrl = await AsyncStorage.getItem("storedEnviromentsUrl");
-      if (storedEnviromentsUrl) {
-        const storedEnviromentsUrlParsed: string[] = JSON.parse(storedEnviromentsUrl);
-        const updatedEnviromentsUrl = storedEnviromentsUrlParsed.filter(
-          url => url !== References.DemoUrl
-        );
-  
-        await AsyncStorage.setItem(
-          "storedEnviromentsUrl",
-          JSON.stringify(updatedEnviromentsUrl)
-        );
-        dispatch(setStoredEnviromentsUrl(updatedEnviromentsUrl));
-      }
+      await removeDemoServer(dispatch);
     }
 
     dispatch(setIsDeveloperMode(false));
     dispatch(setIsSubapp(false));
+    dispatch(setMenuItems([]));
     dispatch(setToken(null));
     dispatch(setUser(null));
     dispatch(setData(null));
-    dispatch(setStoredLanguages(null));
-    dispatch(setLanguage(null));
+    dispatch(setBindaryImg(undefined));
+    dispatch(setOpenServerList(!!options?.changeServer));
     OBRest.init(new URL("#"), null);
     await eraseItems();
     await languageDefault();
@@ -235,9 +184,7 @@ export const useUser = () => {
   return {
     login,
     reloadUserData,
-    saveEnviromentsUrl,
     saveToken,
-    loadEnviromentsUrl,
     loadLanguage,
     setCurrentLanguage,
     atAppInit,

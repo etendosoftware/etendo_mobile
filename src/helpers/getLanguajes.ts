@@ -9,8 +9,41 @@ import Languages from "../ob-api/objects/Languages";
 import locale from "../i18n/locale";
 import { NativeModules, Platform } from "react-native";
 
+// Language the user chose in Settings. 'auto' follows the device.
+export type LanguagePreference = "auto" | "es" | "en";
+export const LANGUAGE_PREFERENCE_KEY = "languagePreference";
+
+export const loadLanguagePreference = async (): Promise<LanguagePreference> => {
+  const value = await AsyncStorage.getItem(LANGUAGE_PREFERENCE_KEY);
+  return value === "es" || value === "en" ? value : "auto";
+};
+
+export const saveLanguagePreference = async (value: LanguagePreference) => {
+  await AsyncStorage.setItem(LANGUAGE_PREFERENCE_KEY, value);
+};
+
+// App language for a preference: Spanish or English as chosen; with 'auto',
+// the device language when it is Spanish or English, otherwise English.
+export const resolveLanguage = (preference: LanguagePreference): string => {
+  if (preference === "es" || preference === "en") {
+    return formatLanguageUnderscore(preference, true);
+  }
+  try {
+    return getCurrentLanguage();
+  } catch (ignored) {
+    return languageByDefault();
+  }
+};
+
+// Applies the saved preference and returns the language in use ("es-ES"/"en-US").
+export const applyLanguagePreference = async (): Promise<string> => {
+  const language = resolveLanguage(await loadLanguagePreference());
+  await changeLanguage(language);
+  return language;
+};
+
 // Gets the current device language
-function getCurrentLanguage() {
+export function getCurrentLanguage() {
   const deviceLanguageAbbreviation =
     Platform.OS === "ios"
       ? NativeModules.SettingsManager.settings.AppleLocale ||
@@ -70,19 +103,12 @@ const saveLanguage = async (selectedLanguage) => {
   await AsyncStorage.setItem("selectedLanguage", selectedLanguage);
 };
 
-// Sets a language by default
+// Sets the language at start and after logout: the user's preference,
+// or the device language.
 export const languageDefault = async () => {
   try {
-    const languageStored = await loadLanguage();
-    if (languageStored) {
-      locale.setCurrentLanguage(formatLanguageUnderscore(languageStored, true));
-      return languageStored;
-    }
     locale.init();
-    let currentLanguage = getCurrentLanguage();
-    locale.setCurrentLanguage(formatLanguageUnderscore(currentLanguage, true));
-    await saveLanguage(currentLanguage);
-    return currentLanguage;
+    return await applyLanguagePreference();
   } catch (error) {
     console.error("Error", error);
   }

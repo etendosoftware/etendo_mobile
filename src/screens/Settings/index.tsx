@@ -1,546 +1,150 @@
-//Imports
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  View,
-  ScrollView,
-  Image,
-  Text,
-  TouchableOpacity,
-  Modal,
-  TouchableWithoutFeedback,
-  Keyboard,
-} from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import locale from '../../i18n/locale';
-import { withTheme, Dialog } from 'react-native-paper';
-import {
-  setUrl as setUrlOB,
-  formatUrl,
-  resetLocalUrl,
-  formatEnvironmentUrl,
-} from '../../ob-api/ob';
 import { version } from '../../../package.json';
-import ButtonUI from 'etendo-ui-library/dist-native/components/button/Button';
-import { isTablet } from '../../helpers/IsTablet';
-import { deviceStyles as styles } from './deviceStyles';
-import { NEUTRAL_100, PRIMARY_100 } from '../../styles/colors';
-import { UrlItem } from '../../components/UrlItem';
-import { useAppSelector, useAppDispatch } from '../../../redux';
-import {
-  selectSelectedEnvironmentUrl,
-  selectSelectedLanguage as selectSelectedLanguageRedux,
-  selectSelectedUrl,
-  selectStoredEnviromentsUrl,
-  selectStoredLanguages,
-  selectToken,
-  setContextPathUrl,
-  setSelectedEnvironmentUrl,
-  setSelectedUrl,
-} from '../../../redux/user';
+import { useAppDispatch, useAppSelector } from '../../../redux';
+import { selectSelectedServer, setLanguage } from '../../../redux/user';
 import { useUser } from '../../../hook/useUser';
-import { changeLanguage } from '../../helpers/getLanguajes';
-import { getLanguageName } from '../../i18n/config';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
-import { References } from '../../constants/References';
-import { selectIsDemo } from '../../../redux/window';
-import { getContextPath } from '../../utils';
 import {
-  CornerUpLeftIcon,
-  DropdownInput,
-  TextInput,
-  XIcon,
-} from 'etendo-ui-library';
-import { PlusIcon } from 'etendo-ui-library/dist-native/assets/images/icons';
+  LanguagePreference,
+  applyLanguagePreference,
+  loadLanguagePreference,
+  saveLanguagePreference,
+} from '../../helpers/getLanguajes';
+import { C } from '../../components/server/theme';
+import { BackButton, ServerLogo, ServerSummary } from '../../components/server/ServerParts';
+import { ActionButton } from '../../components/server/FormParts';
 
-const Settings = props => {
-  // Declare a variable 'listViewRef' that will hold a reference to the KeyboardAwareScrollView component
-  let listViewRef: KeyboardAwareScrollView;
+const LANGUAGE_OPTIONS: { id: LanguagePreference; labelKey?: string; label?: string }[] = [
+  { id: 'auto', labelKey: 'Settings:LanguageDevice' },
+  { id: 'es', label: 'Español' },
+  { id: 'en', label: 'English' },
+];
 
-  //Images
-  const logoUri = 'utility/ShowImageLogo?logo=yourcompanylogin';
-  const notFoundLogo = require('../../../assets/unlink.png');
-  const defaultLogo = require('../../../assets/your-company.png');
-
-  // use redux
+// Settings after login: app language and the server in use.
+// The server can only be changed by logging out.
+const Settings = ({ navigation }: any) => {
   const dispatch = useAppDispatch();
-  const token = useAppSelector(selectToken);
-  const languagesList = useAppSelector(selectStoredLanguages);
-  const selectSelectedLanguage = useAppSelector(selectSelectedLanguageRedux);
-  const storedEnviromentsUrl = useAppSelector(selectStoredEnviromentsUrl);
-  const selectedUrl = useAppSelector(selectSelectedUrl);
-  const selectedEnvironmentUrl = useAppSelector(selectSelectedEnvironmentUrl);
-  const isDemoTry = useAppSelector(selectIsDemo);
-  // local states
-  const [url, setUrl] = useState<string>('');
-  const [modalUrl, setModalUrl] = useState<string>('');
-  const [showChangeURLModal, setShowChangeURLModal] = useState<boolean>(false);
-  const [hasErrorLogo, setHasErrorLogo] = useState<boolean>(false);
-  const [displayLanguage, setDisplayLanguage] = useState<string | null>(null);
-  const [isUpdating, setIsUpdating] = useState<boolean>(false);
-  const [storedDataUrl, setStoredDataUrl] = useState([]);
-  const [appVersion, setAppVersion] = useState<string>(version);
-  const [valueEnvironmentUrl, setValueEnvironmentUrl] = useState<string>(null);
-  const [logoURI, setLogoURI] = useState(defaultLogo);
-  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
-  const [localContextPath, setLocalContextPath] = useState<string>(References.EtendoContextPath);
-
-  const {
-    loadEnviromentsUrl,
-    saveEnviromentsUrl,
-  } = useUser();
+  const server = useAppSelector(selectSelectedServer);
+  const { logout } = useUser();
+  const [preference, setPreference] = useState<LanguagePreference>('auto');
+  const [leaving, setLeaving] = useState(false);
+  const chosen = useRef(false);
 
   useEffect(() => {
-    const loadContextPath = async () => {
-      try {
-        const storedContextPath = await AsyncStorage.getItem('contextPathUrl');
-        if (storedContextPath) {
-          setLocalContextPath(storedContextPath);
+    loadLanguagePreference()
+      .then(value => {
+        // Do not overwrite a choice made while the saved one was loading
+        if (!chosen.current) {
+          setPreference(value);
         }
-      } catch (error) {
-        console.error('Error loading contextPathUrl from AsyncStorage', error);
-      }
-    };
-    loadContextPath();
+      })
+      .catch(() => undefined);
   }, []);
 
-  useEffect(() => {
-    const fetchUrlAndLogo = async () => {
-      const tmpAppVersion = await getAppVersion(); // Note: getAppVersion should be a function in scope.
-      if (storedEnviromentsUrl.length > 0) {
-        setStoredDataUrl(storedEnviromentsUrl);
-        const selectedUrlStored = await AsyncStorage.getItem('selectedUrl');
-        setUrl(selectedUrl || selectedUrlStored);
-        setAppVersion(tmpAppVersion);
-        setModalUrl(url ? url.toString() : selectedUrl);
-      } else {
-        await AsyncStorage.removeItem('selectedUrl');
-      }
-    };
-    fetchUrlAndLogo();
-  }, [hasErrorLogo]);
-
-  const showChangeURLModalFn = () => {
-    if (!token) {
-      setShowChangeURLModal(true);
-    }
+  const chooseLanguage = async (value: LanguagePreference) => {
+    chosen.current = true;
+    setPreference(value);
+    await saveLanguagePreference(value);
+    dispatch(setLanguage(await applyLanguagePreference()));
   };
 
-  const hideChangeURLModal = useCallback(() => {
-    if (isKeyboardVisible) {
-      Keyboard.dismiss();
-    } else {
-      setShowChangeURLModal(false);
-      setModalUrl(url);
-    }
-  }, [isKeyboardVisible, url]);
-
-  const handleLanguage = async (label: string, value: string) => {
-    await changeLanguage(value);
-    setDisplayLanguage(label);
-  };
-
-  const handleContextPathChange = async (value: string) => {
-    setLocalContextPath(value);
-    try {
-      await AsyncStorage.setItem('contextPathUrl', value);
-    } catch (error) {
-      console.error('Error saving contextPathUrl to AsyncStorage', error);
-    }
-  };
-
-  const addUrl = useCallback(async () => {
-    const formattedUrl = formatUrl(valueEnvironmentUrl);
-    const newUrl = `${formattedUrl}${localContextPath}`;
-    dispatch(setSelectedEnvironmentUrl(formattedUrl));
-
-    if (!formattedUrl) {
+  const logoutAndChange = async () => {
+    if (leaving) {
       return;
     }
-
-    let updatedStoredDataUrl;
-    if (isUpdating) {
-      updatedStoredDataUrl = storedDataUrl.map(url =>
-        url === modalUrl ? newUrl : url
-      );
-    } else {
-      if (storedDataUrl.includes(newUrl)) return;
-      updatedStoredDataUrl = [...storedDataUrl, newUrl];
-    }
-
-    setStoredDataUrl(updatedStoredDataUrl);
-    await saveEnviromentsUrl(updatedStoredDataUrl);
-
-    setValueEnvironmentUrl('');
-    setSelectedUrl(newUrl);
-    await atChooseOption(newUrl);
-
-    setLocalContextPath(References.EtendoContextPath);
-    setIsUpdating(false);
-  }, [valueEnvironmentUrl, localContextPath, storedDataUrl, isUpdating, modalUrl]);
-
-  const deleteUrl = async (item: string) => {
-    const storedEnviromentsUrl = await loadEnviromentsUrl();
-    let filteredItems = storedEnviromentsUrl.filter(url => url !== item);
-    await saveEnviromentsUrl(filteredItems);
-    setStoredDataUrl(filteredItems);
-    if (selectedUrl === item) {
-      dispatch(setSelectedUrl(null));
-      await AsyncStorage.removeItem('selectedUrl');
-    }
-  };
-
-  const getAppVersion = async () => {
-    const metadata = null;
-
-    if (!metadata) {
-      return version;
-    }
-
-    return `${metadata.appVersion} - ${metadata.label}`;
-  };
-
-  const handleBackButtonPress = () => {
-    props.navigation.navigate('Home');
-  };
-
-  const handleBackButtonPressWithLogin = () => {
-    props.navigation.navigate('Login');
-  };
-
-  // This function is responsible for setting the logo URI based on the current URL
-  const updateLogoURI = useCallback(currentUrl => {
-    if (!currentUrl) {
-      setLogoURI(defaultLogo);
-      return;
-    }
-    const fullLogoURI = `${currentUrl}/${logoUri}`;
-    Image.prefetch(fullLogoURI).then(
-      () => {
-        setHasErrorLogo(false);
-        setLogoURI({ uri: fullLogoURI });
-      },
-      () => {
-        setHasErrorLogo(true);
-        setLogoURI(notFoundLogo);
-      },
-    );
-  }, []);
-
-  useEffect(() => {
-    updateLogoURI(url);
-  }, [url, updateLogoURI]);
-
-  const LogoImage = () => {
-    return (
-      <Image
-        style={styles.logoImageStyles}
-        source={hasErrorLogo ? notFoundLogo : logoURI}
-        onError={() => setHasErrorLogo(true)}
-      />
-    );
-  };
-
-  useEffect(() => {
-    setHasErrorLogo(false);
-  }, [url]);
-
-  const atChooseOption = async (fullUrl: string) => {
-    // Update AsyncStorage with the full URL and the formatted environment URL
-    await AsyncStorage.setItem('selectedUrl', fullUrl);
-    const valueEnvironmentUrl = formatEnvironmentUrl(fullUrl);
-    await AsyncStorage.setItem('selectedEnvironmentUrl', valueEnvironmentUrl);
-
-    dispatch(setSelectedUrl(fullUrl));
-
-    // Set the URL for the OB API and update the local state
-    const tmpUrl = await setUrlOB(fullUrl);
-    setUrl(tmpUrl);
-    setModalUrl(tmpUrl);
-  };
-
-  const handleOptionSelected = async ({ value }) => {
-    const contextPath = getContextPath(value);
-
+    setLeaving(true);
     try {
-      await AsyncStorage.setItem('contextPathUrl', contextPath);
-      dispatch(setContextPathUrl(contextPath));
-    } catch (err) {
-      console.error('Error saving context path in AsyncStorage:', err);
+      await logout({ changeServer: true });
+    } finally {
+      setLeaving(false);
     }
-
-    await atChooseOption(value);
-    const formattedUrl = formatEnvironmentUrl(value);
-    dispatch(setSelectedEnvironmentUrl(formattedUrl));
-    setShowChangeURLModal(false);
   };
-
-  useEffect(() => {
-    const keyboardDidShowListener = Keyboard.addListener(
-      'keyboardDidShow',
-      () => {
-        if (!isKeyboardVisible) setIsKeyboardVisible(true);
-      },
-    );
-    const keyboardDidHideListener = Keyboard.addListener(
-      'keyboardDidHide',
-      () => {
-        if (isKeyboardVisible) setIsKeyboardVisible(false);
-      },
-    );
-
-    return () => {
-      keyboardDidShowListener.remove();
-      keyboardDidHideListener.remove();
-    };
-  }, [isKeyboardVisible]);
-
-  useEffect(() => {
-    if (!props?.navigation?.addListener) return;
-
-    const unsubscribe = props.navigation.addListener("blur", async () => {
-      if (!selectedUrl) return;
-      try {
-        const extractedContextPath = getContextPath(selectedUrl);
-        await AsyncStorage.setItem("contextPathUrl", extractedContextPath);
-        dispatch(setContextPathUrl(extractedContextPath));
-      } catch (error) {
-        console.error("Error saving contextPathUrl to AsyncStorage:", error);
-      }
-    });
-
-    return unsubscribe;
-  }, [props.navigation, localContextPath]);
 
   return (
-    <KeyboardAwareScrollView
-      key={showChangeURLModal ? 'modal-visible' : 'modal-hidden'}
-      style={styles.fullContainer}
-      ref={(ref: KeyboardAwareScrollView) => {
-        listViewRef = ref;
-      }}
-      keyboardShouldPersistTaps="handled"
-      extraScrollHeight={150}
-      enableOnAndroid={true}
-    >
-      <View style={styles.container}>
-        <View style={styles.backContainer}>
-          <Text style={styles.settingsTitle}>{locale.t('Settings')}</Text>
-          <ButtonUI
-            iconLeft={<CornerUpLeftIcon style={styles.backIcon} />}
-            height={40}
-            paddingVertical={0}
-            typeStyle="terciary"
-            text={locale.t('Back')}
-            onPress={
-              token ? handleBackButtonPress : handleBackButtonPressWithLogin
-            }
-          />
-        </View>
-        <View style={styles.containerCardStyle}>
-          <View style={styles.containerUrlStyle}>
-            <Text style={styles.languageText}>{locale.t('Settings:URL')}</Text>
-            <DropdownInput
-              maxVisibleOptions={2}
-              placeholder={locale.t('Settings:InputPlaceholder')}
-              value={
-                isDemoTry
-                  ? References.DemoUrl
-                  : storedEnviromentsUrl.length == 1 && url
-                    ? storedEnviromentsUrl[0]
-                    : storedEnviromentsUrl.length > 1
-                      ? url
-                      : null
-              }
-              onSelect={option => {
-                handleOptionSelected(option);
-                setHasErrorLogo(false);
-              }}
-              isDisabled={!!token}
-              displayKey="value"
-              staticData={storedDataUrl.map(data => ({ value: data }))}
-              searchPlaceholder={locale.t('Settings:Search')}
-            />
-            {!token ? (
-              <View style={styles.containerAddLinkStyle}>
-                <ButtonUI
-                  typeStyle="primary"
-                  onPress={showChangeURLModalFn}
-                  text={locale.t('Settings:NewLink')}
-                  iconRight={<PlusIcon />}
-                />
-              </View>
-            ) : (
-              <Text
-                allowFontScaling={false}
-                style={styles.CahngeUrlTextConfirmation}
-              >
-                {locale.t('Settings:ChangeURLLogoutConfirmation')}
-              </Text>
-            )}
-          </View>
-
-          <View style={styles.logoContainerStyles}>
-            <Text style={styles.logoTitleStyles}>
-              {locale.t('Settings:Logo')}
-            </Text>
-            <View style={styles.findingImageContainer}>
-              <LogoImage />
-              {hasErrorLogo && (
-                <View>
-                  <Text style={styles.logoTitleStyles}>
-                    {locale.t('Settings:ImageNotFound')}
-                  </Text>
-                  <Text style={styles.logoSubTitle}>
-                    {locale.t('Settings:ImageNotFoundServer')}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
-
-          <View style={styles.languageContainerStyles}>
-            <Text style={styles.languageText}>
-              {locale.t('Settings:Language')}
-            </Text>
-            <DropdownInput
-              placeholder={locale.t('Settings:Language')}
-              value={
-                displayLanguage
-                  ? displayLanguage
-                  : getLanguageName(selectSelectedLanguage)
-              }
-              onSelect={(option: any) => {
-                const { label, value } = option;
-                handleLanguage(label, value);
-              }}
-              displayKey="label"
-              maxVisibleOptions={2}
-              staticData={languagesList}
-            />
-          </View>
-
-          <Modal visible={showChangeURLModal} transparent>
-            <TouchableWithoutFeedback onPress={hideChangeURLModal}>
-              <View style={{ flex: 1 }}>
-                <Dialog
-                  visible={showChangeURLModal}
-                  onDismiss={() => setShowChangeURLModal(false)}
-                  style={styles.dialogNewUrl}
-                >
-                  <View style={styles.containerClose}>
-                    <TouchableOpacity
-                      activeOpacity={0.2}
-                      style={styles.buttonClose}
-                      onPress={() => setShowChangeURLModal(false)}
-                    >
-                      <XIcon fill={NEUTRAL_100} />
-                    </TouchableOpacity>
-                  </View>
-
-                  <Dialog.Title
-                    style={{
-                      fontSize: 25,
-                      fontWeight: '700',
-                      color: PRIMARY_100,
-                    }}
-                  >
-                    {locale.t('Settings:AddNewURL')}
-                  </Dialog.Title>
-
-                  <Dialog.Content style={{ flex: 1 }}>
-                    <View>
-                      <Text style={styles.urlEnvList}>
-                        {locale.t('Settings:EnviromentURL')}
-                      </Text>
-                      <TextInput
-                        placeholder={locale.t('Settings:InputPlaceholder')}
-                        value={valueEnvironmentUrl}
-                        onChangeText={valueEnvUrl => {
-                          setValueEnvironmentUrl(valueEnvUrl);
-                        }}
-                      />
-                    </View>
-
-                    <View>
-                      <Text style={styles.urlContextPath}>
-                        {locale.t('Settings:ContextPath')}
-                      </Text>
-                      <TextInput
-                        placeholder={locale.t('Settings:ContextPathPlaceholder')}
-                        value={localContextPath}
-                        onChangeText={handleContextPathChange}
-                      />
-                      <View style={{ marginTop: 10 }}>
-                        <ButtonUI
-                          width="100%"
-                          height={50}
-                          typeStyle="secondary"
-                          onPress={() => {
-                            Keyboard.dismiss();
-                            addUrl();
-                          }}
-                          iconRight={<PlusIcon style={styles.iconImage} />}
-                          text={
-                            isUpdating
-                              ? locale.t('Settings:UpdateLink')
-                              : locale.t('Settings:NewLink')
-                          }
-                        />
-                      </View>
-                    </View>
-
-                    <View style={{ marginTop: 32 }}>
-                      <Text style={styles.urlEnvList}>
-                        {locale.t('ShowLoadUrl:ItemList')}
-                      </Text>
-                      <ScrollView
-                        style={styles.listUrlItems}
-                        persistentScrollbar={true}
-                        showsVerticalScrollIndicator={true}
-                      >
-                        {storedDataUrl?.length ? (
-                          storedDataUrl.map((item, index) => {
-                            return (
-                              <UrlItem
-                                key={index}
-                                item={item}
-                                setValueEnvUrl={setValueEnvironmentUrl}
-                                deleteUrl={deleteUrl}
-                                setIsUpdating={setIsUpdating}
-                                modalUrl={modalUrl}
-                                url={url}
-                                setUrl={setUrl}
-                                resetLocalUrl={resetLocalUrl}
-                                handleOptionSelected={handleOptionSelected}
-                                setLocalContextPath={setLocalContextPath}
-                              />
-                            );
-                          })
-                        ) : (
-                          <Text style={styles.notUrlEnvList}>
-                            {locale.t('Settings:NotEnviromentURL')}
-                          </Text>
-                        )}
-                      </ScrollView>
-                    </View>
-                  </Dialog.Content>
-                </Dialog>
-              </View>
-            </TouchableWithoutFeedback>
-          </Modal>
-        </View>
+    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+      <View style={styles.header}>
+        <Text style={styles.title} accessibilityRole="header">
+          {locale.t('Settings')}
+        </Text>
+        <BackButton onPress={() => navigation?.goBack?.()} />
       </View>
 
-      {isTablet() ? (
-        <View style={styles.copyrightTablet}>
-          <Text allowFontScaling={false}>
-            {locale.t('Settings:AppVersion', { version: appVersion })}
-          </Text>
-          <Text allowFontScaling={false}>© Copyright Etendo 2020-2025</Text>
+      <Text style={styles.label}>{locale.t('Settings:Language')}</Text>
+      <View style={styles.segment} accessibilityRole="radiogroup">
+        {LANGUAGE_OPTIONS.map(option => {
+          const sel = option.id === preference;
+          return (
+            <TouchableOpacity
+              key={option.id}
+              onPress={() => chooseLanguage(option.id)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: sel }}
+              testID={`language-${option.id}`}
+              style={[styles.segmentItem, sel ? styles.segmentSelected : null]}
+            >
+              <Text style={[styles.segmentText, { color: sel ? C.white : C.navy }]}>
+                {option.labelKey ? locale.t(option.labelKey) : option.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      <Text style={styles.note}>{locale.t('Settings:LanguageNote')}</Text>
+
+      <Text style={[styles.label, styles.sectionGap]}>{locale.t('Server:Server')}</Text>
+      {server ? (
+        <View style={styles.serverCard} testID="settings-server">
+          <ServerLogo server={server} width={84} height={40} />
+          <ServerSummary server={server} />
         </View>
       ) : null}
-    </KeyboardAwareScrollView>
+      <Text style={styles.note}>{locale.t('Settings:ChangeServerNote')}</Text>
+      <ActionButton
+        text={locale.t('Settings:LogoutAndChange')}
+        variant="outline"
+        onPress={logoutAndChange}
+        loading={leaving}
+        style={styles.changeButton}
+        testID="logout-and-change"
+      />
+
+      <Text style={styles.footer}>{locale.t('AppFooter', { version })}</Text>
+    </ScrollView>
   );
 };
 
-export default withTheme(Settings);
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: C.white },
+  content: { flexGrow: 1, padding: 20, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  title: { fontSize: 26, fontWeight: '500', color: C.text },
+  label: { fontSize: 13, color: C.textSoft, marginTop: 26, marginBottom: 6 },
+  sectionGap: { marginTop: 26 },
+  segment: { flexDirection: 'row', backgroundColor: C.lavenderSoft, borderRadius: 12, padding: 4 },
+  segmentItem: {
+    flex: 1,
+    minHeight: 46,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentSelected: { backgroundColor: C.navy },
+  segmentText: { fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  note: { fontSize: 13, color: C.textMuted, marginTop: 8 },
+  serverCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 12,
+    padding: 12,
+  },
+  changeButton: { marginTop: 10, minHeight: 46 },
+  footer: { marginTop: 'auto', paddingTop: 24, textAlign: 'center', fontSize: 12, color: C.label },
+});
+
+export default Settings;

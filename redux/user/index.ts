@@ -3,6 +3,7 @@ import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { RootState } from "../store";
 import { IData, ILanguage } from "../../src/interfaces";
 import { References } from "../../src/constants/References";
+import { Server } from "../../src/servers/types";
 
 export interface UserState {
   data: IData;
@@ -15,6 +16,10 @@ export interface UserState {
   selectedEnvironmentUrl: string;
   storedLanguages: ILanguage[];
   storedEnviromentsUrl: string[];
+  servers: Server[];
+  selectedServerId: string | null;
+  // Set by "Log out and change server": the login opens the server list.
+  openServerList: boolean;
 }
 
 const initialState: UserState = {
@@ -27,7 +32,10 @@ const initialState: UserState = {
   selectedEnvironmentUrl: undefined,
   selectedUrl: undefined,
   storedLanguages: [],
-  storedEnviromentsUrl: []
+  storedEnviromentsUrl: [],
+  servers: [],
+  selectedServerId: null,
+  openServerList: false
 };
 
 export const userSlice = createSlice({
@@ -63,6 +71,16 @@ export const userSlice = createSlice({
     },
     setStoredEnviromentsUrl: (state, action: PayloadAction<any>) => {
       state.storedEnviromentsUrl = action.payload;
+    },
+    setServers: (state, action: PayloadAction<Server[]>) => {
+      state.servers = action.payload;
+      state.storedEnviromentsUrl = action.payload.map((s) => s.url);
+    },
+    setSelectedServerId: (state, action: PayloadAction<string | null>) => {
+      state.selectedServerId = action.payload;
+    },
+    setOpenServerList: (state, action: PayloadAction<boolean>) => {
+      state.openServerList = action.payload;
     }
   }
 });
@@ -77,7 +95,10 @@ export const {
   setSelectedEnvironmentUrl,
   setSelectedUrl,
   setStoredLanguages,
-  setStoredEnviromentsUrl
+  setStoredEnviromentsUrl,
+  setServers,
+  setSelectedServerId,
+  setOpenServerList
 } = userSlice.actions;
 
 export const selectContextPathUrl = (state: RootState) =>
@@ -95,5 +116,13 @@ export const selectStoredEnviromentsUrl = (state: RootState) =>
   state.user.storedEnviromentsUrl;
 export const selectStoredLanguages = (state: RootState) =>
   state.user.storedLanguages;
+export const selectServers = (state: RootState): Server[] =>
+  state.user.servers || [];
+export const selectSelectedServerId = (state: RootState) =>
+  state.user.selectedServerId;
+export const selectSelectedServer = (state: RootState): Server | undefined =>
+  (state.user.servers || []).find((s) => s.id === state.user.selectedServerId);
+export const selectOpenServerList = (state: RootState) =>
+  !!state.user.openServerList;
 
 export default userSlice.reducer;
