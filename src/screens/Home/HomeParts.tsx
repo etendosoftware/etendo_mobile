@@ -5,7 +5,7 @@ import locale from '../../i18n/locale';
 import { Server } from '../../servers/types';
 import { C } from '../../components/server/theme';
 import { AppIcon, ChevronRightIcon, ServerIcon } from '../../components/server/icons';
-import { ServerTag } from '../../components/server/ServerParts';
+import { ServerTag, userInitial } from '../../components/server/ServerParts';
 
 export interface HomeApp {
   name: string;
@@ -17,8 +17,7 @@ export interface HomeApp {
 export const shortServerName = (server?: Server | null) =>
   server ? server.name.split(' · ')[0] : '';
 
-export { userInitial } from '../../components/server/ServerParts';
-import { userInitial } from '../../components/server/ServerParts';
+export { userInitial };
 
 // Navy bar of the home: current server on the left, user menu on the right.
 export const HomeTopBar = ({

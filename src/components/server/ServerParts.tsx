@@ -62,12 +62,13 @@ export const ServerLogo = ({
 }) => {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [server?.url]);
-  const useServerLogo = !!server && server.type !== 'demo' && !failed;
+  const logoUrl = server && server.type !== 'demo' && !failed ? serverLogoUrl(server.url) : null;
+  const useServerLogo = logoUrl !== null;
   return (
     <Image
       testID="server-logo"
       accessibilityLabel={locale.t('Server:Logo')}
-      source={useServerLogo ? { uri: serverLogoUrl(server!.url) } : etendoLogo}
+      source={logoUrl ? { uri: logoUrl } : etendoLogo}
       onError={() => setFailed(true)}
       resizeMode="contain"
       style={[{ width: useServerLogo ? width : height, height }, style]}

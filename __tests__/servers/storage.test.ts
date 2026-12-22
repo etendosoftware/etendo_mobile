@@ -124,3 +124,11 @@ describe('legacyServerEntries', () => {
     ]);
   });
 });
+
+describe('newServerId', () => {
+  it('gives a different id on every call, even in the same millisecond', () => {
+    const { newServerId } = require('../../src/servers/storage');
+    const ids = new Set(Array.from({ length: 50 }, () => newServerId()));
+    expect(ids.size).toBe(50);
+  });
+});

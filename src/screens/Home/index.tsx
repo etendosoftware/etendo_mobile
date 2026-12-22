@@ -220,6 +220,13 @@ const HomeComponent = (props: Props) => {
     rehydrateContextPath();
   }, [dispatch, selectedUrl]);
 
+  const homeContent = () => {
+    if (loading) {
+      return <LoadingHome />;
+    }
+    return apps.length ? <AppList apps={apps} onOpen={openApp} /> : <NoApps />;
+  };
+
   return (
     <View style={homeStyles.container}>
       <HomeTopBar
@@ -242,13 +249,7 @@ const HomeComponent = (props: Props) => {
       <ScrollView contentContainerStyle={homeStyles.body}>
         <Text style={homeStyles.hello}>{locale.t("Home:Hello")}</Text>
         <Text style={homeStyles.name}>{data?.username ? `${data.username}!` : ""}</Text>
-        {loading ? (
-          <LoadingHome />
-        ) : apps.length ? (
-          <AppList apps={apps} onOpen={openApp} />
-        ) : (
-          <NoApps />
-        )}
+        {homeContent()}
       </ScrollView>
     </View>
   );

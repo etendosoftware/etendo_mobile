@@ -22,8 +22,13 @@ export interface StoredServers {
   selectedId: string | null;
 }
 
-export const newServerId = (): string =>
-  `srv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+// Local id of a saved server. It only has to be unique on this device, so the
+// time plus a counter is enough (no randomness needed).
+let idCounter = 0;
+export const newServerId = (): string => {
+  idCounter += 1;
+  return `srv_${Date.now().toString(36)}_${idCounter.toString(36)}`;
+};
 
 // Best guess of the type of a server we only know the URL of
 // (used for servers saved by older versions of the app).
